@@ -343,12 +343,13 @@ try {
 ══════════════════════════════════════════════════════════════ */
 
 // ── CONFIG ──────────────────────────────────────────────────
-define('KHALTI_SECRET_KEY',  'key live_secret_key_68791341fdd94846a146f0457ff7b455');   // <-- replace with your sandbox secret key
+// Secret key comes from the KHALTI_SECRET_KEY setting (Render environment / secrets.local.php)
+define('KHALTI_SECRET_KEY',  'key ' . (getenv('KHALTI_SECRET_KEY') ?: ''));
 define('KHALTI_INITIATE_URL','https://a.khalti.com/api/v2/epayment/initiate/');
 
 // Return URL: Khalti redirects here after payment (success or failure)
 // Must be an absolute URL accessible from the internet (use ngrok for local dev)
-$return_url = 'http://localhost/jerseyflow-ecommerce/users/payment_verify.php';
+$return_url = jf_base_url() . '/users/payment_verify.php';
 
 // Build product detail for Khalti payload
 // Khalti accepts an array of purchase_order_detail objects
@@ -368,7 +369,7 @@ $amount_paisa = (int) round($verified_total * 100);
 
 $payload = [
     'return_url'           => $return_url,
-    'website_url'          => 'http://localhost/jerseyflow-ecommerce',
+    'website_url'          => jf_base_url(),
     'amount'               => $amount_paisa,
     'purchase_order_id'    => 'JF-ORDER-' . $order_id,          // your internal order reference
     'purchase_order_name'  => 'JerseyFlow Order #' . $order_id,

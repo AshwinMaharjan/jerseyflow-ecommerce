@@ -1,4 +1,7 @@
-/uploads/
+# Uploads: product images are kept in the repo so the live shop shows them;
+# customer profile pictures stay private on your PC.
+/uploads/*
+!/uploads/products/
 /node_modules/
 /vendor/
 /cache/
@@ -9,3 +12,6 @@
 .env
 .DS_Store
 Thumbs.db
+
+# Private keys (only on your PC)
+secrets.local.php

@@ -1,0 +1,5 @@
+.git
+*.sql
+*.md
+*.txt
+secrets.local.php

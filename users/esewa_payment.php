@@ -90,7 +90,7 @@ $product_delivery_charge  = "0";
 // total_amount = amount + tax + service + delivery  (all zero extras here)
 
 // --- URLs ---
-$base_url    = "http://localhost/jerseyflow-ecommerce";   // ← change in production
+$base_url    = jf_base_url();   // works locally and online (see db_config.php)
 $success_url = $base_url . "/users/esewa_success.php";
 $failure_url = $base_url . "/users/esewa_failure.php";
 

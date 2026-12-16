@@ -1,16 +1,8 @@
 <?php
+// Start the session if it isn't already running
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-$servername = "localhost";
-$user = "root";       
-$pass = "";           
-$dbname = "jerseyflow_new";
-
-$conn = mysqli_connect($servername, $user, $pass, $dbname);
-
-if (!$conn) {
-    die("Connection failed: " . mysqli_connect_error());
-}
-?>
+// Database connection (settings live in db_config.php in the project root)
+require_once __DIR__ . '/db_config.php';

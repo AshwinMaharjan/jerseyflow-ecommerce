@@ -22,19 +22,108 @@ function ims_stock_move(
     if ($qty < 0) return ['ok' => false, 'msg' => 'Quantity must be non-negative.'];
     if ($type === 'ADJUST' && trim($reason) === '') return ['ok' => false, 'msg' => 'Reason is required for adjustments.'];
 
-    $stmt = $conn->prepare("CALL safe_stock_movement(?,?,?,?,?,?,?,@res)");
-    $stmt->bind_param('iisiiss', $variant_id, $admin_id, $type, $qty, $reference, $reason, $note);
-    $stmt->execute();
-    $stmt->close();
-
-    $row = $conn->query("SELECT @res AS r")->fetch_assoc();
-    $result = $row['r'] ?? 'ERROR:unknown';
+    // Same steps as the old `safe_stock_movement` stored procedure, done in
+    // PHP inside one transaction (TiDB Cloud does not support stored procedures).
+    $result = ims_safe_stock_movement($conn, $variant_id, $admin_id, $type, $qty, $reference, $reason, $note);
 
     if (str_starts_with($result, 'OK:')) {
         $new_stock = (int)substr($result, 3);
         return ['ok' => true, 'new_stock' => $new_stock, 'msg' => 'Stock updated successfully.'];
     }
     return ['ok' => false, 'msg' => $result];
+}
+
+// ── Stock movement (replaces the old stored procedure) ───────────────────
+// Returns 'OK:<new_stock>' or 'ERROR: <message>', like the procedure did.
+function ims_safe_stock_movement(
+    mysqli $conn,
+    int    $variant_id,
+    int    $admin_id,
+    string $type,
+    int    $qty,
+    string $reference,
+    string $reason,
+    string $note
+): string {
+    $conn->begin_transaction();
+
+    // Lock the row
+    $stmt = $conn->prepare("SELECT stock, product_id, reorder_level FROM product_variants WHERE variant_id = ? FOR UPDATE");
+    $stmt->bind_param('i', $variant_id);
+    $stmt->execute();
+    $row = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+
+    $current_stock = (int)($row['stock'] ?? 0);
+    $product_id    = (int)($row['product_id'] ?? 0);
+    $reorder_lvl   = (int)($row['reorder_level'] ?? 5);
+
+    // Calculate new stock
+    if ($type === 'IN' || $type === 'RETURN') {
+        $new_stock = $current_stock + $qty;
+    } elseif ($type === 'OUT' || $type === 'DAMAGE') {
+        $new_stock = $current_stock - $qty;
+    } elseif ($type === 'ADJUST') {
+        $new_stock = $qty;
+    } else {
+        $new_stock = $current_stock + $qty;
+    }
+
+    // Prevent negative stock
+    if ($new_stock < 0) {
+        $conn->rollback();
+        return 'ERROR: Stock would go negative';
+    }
+
+    // Update variant stock
+    $stmt = $conn->prepare("UPDATE product_variants SET stock = ?, updated_at = NOW() WHERE variant_id = ?");
+    $stmt->bind_param('ii', $new_stock, $variant_id);
+    $stmt->execute();
+    $stmt->close();
+
+    // Sync products.stock (sum of all variants)
+    $stmt = $conn->prepare(
+        "UPDATE products p SET p.stock = (SELECT COALESCE(SUM(pv.stock), 0) FROM product_variants pv WHERE pv.product_id = p.product_id)
+         WHERE p.product_id = ?"
+    );
+    $stmt->bind_param('i', $product_id);
+    $stmt->execute();
+    $stmt->close();
+
+    // Record movement
+    $abs_qty = abs($qty);
+    $stmt = $conn->prepare(
+        "INSERT INTO stock_movements
+           (variant_id, product_id, admin_id, movement_type, quantity, stock_before, stock_after, reference_no, reason, note)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    );
+    $stmt->bind_param('iiisiiisss', $variant_id, $product_id, $admin_id, $type, $abs_qty,
+                      $current_stock, $new_stock, $reference, $reason, $note);
+    $stmt->execute();
+    $stmt->close();
+
+    // Low stock / out of stock notification
+    $notif_type = null;
+    if ($new_stock === 0) {
+        $notif_type = 'OUT_OF_STOCK';
+        $message    = "Variant #{$variant_id} is now OUT OF STOCK.";
+    } elseif ($new_stock <= $reorder_lvl) {
+        $notif_type = 'LOW_STOCK';
+        $message    = "Variant #{$variant_id} is LOW — only {$new_stock} units left.";
+    }
+    if ($notif_type !== null) {
+        $stmt = $conn->prepare(
+            "INSERT INTO inventory_notifications (variant_id, product_id, type, message)
+             SELECT ?, ?, ?, ? FROM DUAL
+             WHERE NOT EXISTS (SELECT 1 FROM inventory_notifications WHERE variant_id = ? AND type = ? AND is_dismissed = 0)"
+        );
+        $stmt->bind_param('iissis', $variant_id, $product_id, $notif_type, $message, $variant_id, $notif_type);
+        $stmt->execute();
+        $stmt->close();
+    }
+
+    $conn->commit();
+    return 'OK:' . $new_stock;
 }
 
 // ── Fetch unread notification count ──────────────────────────────────────
