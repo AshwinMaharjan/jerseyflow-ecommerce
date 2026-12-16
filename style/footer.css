@@ -114,6 +114,16 @@
   color: white;
 }
 
+.footer-bottom a.developer-link {
+  color: #fff;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.footer-bottom a.developer-link:hover {
+  text-decoration: underline;
+}
+
 /* ================= RESPONSIVE ================= */
 @media (max-width: 992px) {
   .footer-grid {

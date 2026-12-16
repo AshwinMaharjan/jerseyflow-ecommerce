@@ -101,7 +101,8 @@
 
   <!-- ================== BOTTOM SECTION ================== -->
   <div class="footer-bottom">
-    © Copyright 2026 JerseyFlow. All Rights Reserved.
+    © Copyright 2026 JerseyFlow. All Rights Reserved. Designed &amp; Developed by
+    <a href="https://www.instagram.com/__ashwin07__/" target="_blank" rel="noopener noreferrer" class="developer-link">Ashwin Maharjan</a>
   </div>
 
 </footer>
